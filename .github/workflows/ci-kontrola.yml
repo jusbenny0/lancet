@@ -1,0 +1,41 @@
+name: ci-kontrola
+on:
+  push:
+    branches: ["ci/unique-by-concurrent-v2"]
+permissions:
+  contents: read
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.18", "1.20", "1.24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: "${{ matrix.go }}", cache: false}
+      - name: matrix race
+        shell: bash {0}
+        run: |
+          nproc
+          for c in 0 0,1 0-3; do echo "== cpus $c"; taskset -c $c go test -race ./slice -run 'TestZZ' -count=1 -v > z.txt 2>&1; s=$?; grep -E 'MATRIX|FAIL|^ok|DATA RACE' z.txt | cut -c1-260; [ $s = 0 ] || exit 1; done
+      - name: stability of the new tests
+        shell: bash
+        run: |
+          set -o pipefail
+          for c in 0 0,1 0-3; do taskset -c $c go test -race ./slice -run 'TestUniqueByConcurrent|ExampleUniqueByConcurrent' -count=300 | tail -3; done
+      - name: whole slice package and vet
+        shell: bash -eo pipefail {0}
+        run: |
+          go vet ./slice; test -z "$(gofmt -d slice/slice_concurrent.go | grep -E '^[-+]([^-+]|$)' | grep -vxF -e '-')" || { gofmt -d slice/slice_concurrent.go; exit 1; }
+          if [ "${{ matrix.go }}" = 1.18 ]; then go test -race -count=1 ./slice; else go vet ./... && go test -race -count=1 ./slice && go test -count=1 ./... | grep -v "no test files"; fi
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.24", cache: false}
+      - run: lscpu | grep -E '^(CPU\(s\)|Thread|Core)'; go test ./slice -run '^$' -bench ZZ -benchtime 200ms -count 5 -timeout 28m
