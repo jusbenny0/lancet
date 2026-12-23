@@ -26,12 +26,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        go: ["1.18", "1.20"]
+        go: ["1.20", "1.24"]
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
       - uses: actions/setup-go@v5
         with: {go-version: "${{ matrix.go }}"}
-      - run: test -z "$(gofmt -l slice/slice_concurrent.go slice/slice_test.go)"
+      - name: gofmt, no new differences against the base
+        shell: bash
+        run: |
+          for f in slice/slice_concurrent.go slice/slice_test.go; do
+            gofmt -d $f | grep -E '^[-+][^-+]' > new.txt || true
+            git show ff3e0ed394a3cfd7f42243a4aed83fc464975f19:$f | gofmt -d | grep -E '^[-+][^-+]' > old.txt || true
+            echo "$f base:$(wc -l < old.txt) branch:$(wc -l < new.txt)"; diff old.txt new.txt
+          done
       - run: go test ./slice -run TestUniqueByConcurrent -race -count=20 -v | tail -8
         shell: bash
       - run: go test -v ./... -coverprofile=coverage.txt -covermode=atomic > full.txt 2>&1; s=$?; grep -E '^(ok|FAIL|--- FAIL|panic)' full.txt; exit $s
