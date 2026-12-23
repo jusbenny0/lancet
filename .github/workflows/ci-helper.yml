@@ -1,0 +1,49 @@
+name: ci-helper
+on:
+  push:
+    branches: ["ci/**"]
+permissions:
+  contents: read
+jobs:
+  without-fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.20"}
+      - name: Old code, new tests, each has to fail
+        run: |
+          nproc
+          git checkout ff3e0ed394a3cfd7f42243a4aed83fc464975f19 -- slice/slice_concurrent.go
+          for t in duplicates empty; do
+            echo "== $t"
+            if go test ./slice -run "TestUniqueByConcurrent/$t" -v > out.txt 2>&1; then cat out.txt; echo "unexpected pass"; exit 1; fi
+            head -20 out.txt
+          done
+  with-fix:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.18", "1.20"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: "${{ matrix.go }}"}
+      - run: test -z "$(gofmt -l slice/slice_concurrent.go slice/slice_test.go)"
+      - run: go test ./slice -run TestUniqueByConcurrent -race -count=20 -v | tail -8
+        shell: bash
+      - run: go test -v ./... -coverprofile=coverage.txt -covermode=atomic > full.txt 2>&1; s=$?; grep -E '^(ok|FAIL|--- FAIL|panic)' full.txt; exit $s
+        shell: bash {0}
+      - if: always()
+        run: go vet ./...
+  base:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: rc, repository: duke-git/lancet}
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.20"}
+      - run: go test ./... 2>&1 | grep -E '^(ok|FAIL|--- FAIL|panic)'
+        shell: bash {0}
