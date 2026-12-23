@@ -7,7 +7,9 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type zzRec struct {
@@ -115,11 +117,11 @@ func zzBench[T comparable](b *testing.B, label string, in []T, cmp func(a, b T) 
 			UniqueByComparator(in, cmp)
 		}
 	})
-	for _, n := range []int{1, 4, 8} {
+	for _, n := range []int{1, 2, 4} {
 		for _, v := range []struct {
 			name string
 			f    func([]T, func(T, T) bool, int) []T
-		}{{"base", ubcBase[T]}, {"fix", UniqueByConcurrent[T]}, {"par", ubcPar[T]}, {"sieve", ubcSieve[T]}} {
+		}{{"base", ubcBase[T]}, {"fix", UniqueByConcurrent[T]}} {
 			b.Run(fmt.Sprintf("%s/%s-t%d", label, v.name, n), func(b *testing.B) {
 				for i := 0; i < b.N; i++ {
 					v.f(in, cmp, n)
@@ -130,23 +132,61 @@ func zzBench[T comparable](b *testing.B, label string, in []T, cmp func(a, b T) 
 }
 
 func BenchmarkZZ(b *testing.B) {
-	for _, n := range []int{1000, 10000, 50000} {
-		for _, u := range []int{100, n / 10, n} {
-			r := rand.New(rand.NewSource(7))
-			in := make([]int, n)
-			for i := range in {
-				in[i] = i % u
+	for _, c := range [][2]int{{20, 20}, {200, 200}, {1000, 1000}, {1000, 100}, {10000, 10000}, {10000, 1000}, {50000, 50000}, {50000, 5000}, {50000, 100}} {
+		in := make([]int, c[0])
+		for i := range in {
+			in[i] = i % c[1]
+		}
+		rand.New(rand.NewSource(7)).Shuffle(len(in), func(i, j int) { in[i], in[j] = in[j], in[i] })
+		zzBench(b, fmt.Sprintf("int-n%d-u%d", c[0], c[1]), in, func(a, b int) bool { return a == b })
+	}
+	in := make([]string, 10000)
+	for i := range in {
+		in[i] = fmt.Sprintf("name-%05d", i)
+	}
+	zzBench(b, "fold-n10000-u10000", in, strings.EqualFold)
+}
+
+func TestZZConcurrency(t *testing.T) {
+	before := runtime.NumGoroutine()
+	for _, size := range []int{1, 3, 5, 9, 64} {
+		in := make([]int, size)
+		for i := range in {
+			in[i] = i
+		}
+		for _, n := range []int{-1, 0, 1, 2, 3, 4, 8, 100} {
+			peak := map[string]int32{}
+			for impl, f := range map[string]func([]int, func(int, int) bool, int) []int{"base": ubcBase[int], "fix": UniqueByConcurrent[int]} {
+				var cur, max int32
+				for k := 0; k < 5; k++ {
+					f(in, func(a, b int) bool {
+						c := atomic.AddInt32(&cur, 1)
+						for m := atomic.LoadInt32(&max); c > m && !atomic.CompareAndSwapInt32(&max, m, c); m = atomic.LoadInt32(&max) {
+						}
+						time.Sleep(20 * time.Microsecond)
+						atomic.AddInt32(&cur, -1)
+						return a == b
+					}, n)
+				}
+				peak[impl] = max
 			}
-			r.Shuffle(n, func(i, j int) { in[i], in[j] = in[j], in[i] })
-			zzBench(b, fmt.Sprintf("int-n%d-u%d", n, u), in, func(a, b int) bool { return a == b })
+			limit := n
+			if limit < 1 {
+				limit = 1
+			}
+			if limit > runtime.NumCPU() {
+				limit = runtime.NumCPU()
+			}
+			t.Logf("PEAK size=%d n=%d cpu=%d limit=%d base=%d fix=%d", size, n, runtime.NumCPU(), limit, peak["base"], peak["fix"])
+			if int(peak["fix"]) > limit {
+				t.Errorf("FAIL over limit")
+			}
 		}
 	}
-	for _, u := range []int{100, 10000} {
-		in := make([]string, 10000)
-		for i := range in {
-			in[i] = fmt.Sprintf("name-%05d", i%u)
-		}
-		zzBench(b, fmt.Sprintf("fold-n10000-u%d", u), in, strings.EqualFold)
+	time.Sleep(200 * time.Millisecond)
+	t.Logf("MATRIX goroutines before=%d after=%d", before, runtime.NumGoroutine())
+	if runtime.NumGoroutine() > before {
+		t.Error("leak")
 	}
 }
 

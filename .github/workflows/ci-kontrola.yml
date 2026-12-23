@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           nproc
-          for c in 0 0,1 0-3; do echo "== cpus $c"; taskset -c $c go test -race ./slice -run 'TestZZ' -count=1 -v | grep -E 'MATRIX|EMPTY|FAIL|ok|zz_|DATA RACE|panic' | cut -c1-220; done
+          for c in 0 0,1 0-3; do echo "== cpus $c"; taskset -c $c go test -race ./slice -run 'TestZZ' -count=1 -v | grep -E 'MATRIX|EMPTY|PEAK|leak|FAIL|ok|zz_|DATA RACE|panic' | cut -c1-220; done
       - name: stability of the new tests
         shell: bash
         run: |
@@ -35,4 +35,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: {go-version: "1.24", cache: false}
-      - run: lscpu | grep -E '^(CPU\(s\)|Thread|Core)'; go test ./slice -run '^$' -bench ZZ -benchtime 200ms -count 3 -timeout 28m
+      - run: lscpu | grep -E '^(CPU\(s\)|Thread|Core)'; go test ./slice -run '^$' -bench ZZ -benchtime 200ms -count 5 -timeout 28m
