@@ -148,3 +148,61 @@ func ubcPar[T comparable](slice []T, comparator func(item T, other T) bool, numT
 	}
 	return result
 }
+
+// base with only the merge replaced: later chunks are filtered concurrently
+func ubcSieve[T comparable](slice []T, comparator func(item T, other T) bool, numThreads int) []T {
+	if len(slice) == 0 {
+		return []T{}
+	}
+	if numThreads <= 0 {
+		numThreads = 1
+	}
+	if m := runtime.NumCPU(); numThreads > m {
+		numThreads = m
+	}
+	size := (len(slice) + numThreads - 1) / numThreads
+	results := [][]T{}
+	for i := 0; i < len(slice); i += size {
+		end := i + size
+		if end > len(slice) {
+			end = len(slice)
+		}
+		results = append(results, slice[i:end])
+	}
+	var wg sync.WaitGroup
+	for i := range results {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			results[i] = UniqueByComparator(results[i], comparator)
+		}(i)
+	}
+	wg.Wait()
+
+	result := []T{}
+	for i, previous := range results {
+		result = append(result, previous...)
+		for j := i + 1; j < len(results); j++ {
+			wg.Add(1)
+			go func(j int, previous []T) {
+				defer wg.Done()
+				var kept []T
+				for _, item := range results[j] {
+					seen := false
+					for _, r := range previous {
+						if comparator(item, r) {
+							seen = true
+							break
+						}
+					}
+					if !seen {
+						kept = append(kept, item)
+					}
+				}
+				results[j] = kept
+			}(j, previous)
+		}
+		wg.Wait()
+	}
+	return result
+}

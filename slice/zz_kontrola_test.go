@@ -31,7 +31,7 @@ func zzCompare[T comparable](t *testing.T, name string, strict bool, gen func(*r
 		want := UniqueByComparator(in, cmp)
 		for _, n := range zzThreads {
 			st["runs"]++
-			for impl, f := range map[string]func([]T, func(T, T) bool, int) []T{"base": ubcBase[T], "fix": UniqueByConcurrent[T], "par": ubcPar[T]} {
+			for impl, f := range map[string]func([]T, func(T, T) bool, int) []T{"base": ubcBase[T], "fix": UniqueByConcurrent[T], "par": ubcPar[T], "sieve": ubcSieve[T]} {
 				got, p := zzTry(func() []T { return f(in, cmp, n) })
 				if p != nil {
 					st[impl+" panic"]++
@@ -119,7 +119,7 @@ func zzBench[T comparable](b *testing.B, label string, in []T, cmp func(a, b T) 
 		for _, v := range []struct {
 			name string
 			f    func([]T, func(T, T) bool, int) []T
-		}{{"base", ubcBase[T]}, {"fix", UniqueByConcurrent[T]}, {"par", ubcPar[T]}} {
+		}{{"base", ubcBase[T]}, {"fix", UniqueByConcurrent[T]}, {"par", ubcPar[T]}, {"sieve", ubcSieve[T]}} {
 			b.Run(fmt.Sprintf("%s/%s-t%d", label, v.name, n), func(b *testing.B) {
 				for i := 0; i < b.N; i++ {
 					v.f(in, cmp, n)
@@ -147,5 +147,12 @@ func BenchmarkZZ(b *testing.B) {
 			in[i] = fmt.Sprintf("name-%05d", i%u)
 		}
 		zzBench(b, fmt.Sprintf("fold-n10000-u%d", u), in, strings.EqualFold)
+	}
+}
+
+func TestZZText(t *testing.T) {
+	words := []string{"a", "b", "A", "B", "c", "C", "B", "d"}
+	for _, n := range []int{1, 2, 3, 4} {
+		t.Logf("MATRIX text n=%d base=%v fix=%v", n, ubcBase(words, strings.EqualFold, n), UniqueByConcurrent(words, strings.EqualFold, n))
 	}
 }
