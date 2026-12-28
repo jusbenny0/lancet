@@ -410,8 +410,9 @@ func addFileToArchive1(fpath string, archive *zip.Writer) error {
 		header.Name = strings.TrimPrefix(filepath.ToSlash(path), filepath.ToSlash(filepath.Dir(fpath))+"/")
 
 		if info.IsDir() {
-			// fpath with a trailing slash has no name for the folder itself
-			if header.Name == "" {
+			header.Name = strings.TrimRight(header.Name, "/")
+			// fpath like "app/" or "." has no name for the folder itself
+			if header.Name == "" || header.Name == "." {
 				return nil
 			}
 			header.Name += "/"
