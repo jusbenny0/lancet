@@ -436,7 +436,7 @@ func addFileToArchive1(fpath string, archive *zip.Writer) error {
 // addFolderEntry writes an entry for the folder, unless it has no name of its own
 // (path like "app/" or ".") or UnZip would reject the name.
 func addFolderEntry(w *zip.Writer, header *zip.FileHeader) error {
-	if header.Name == "" || header.Name == "." {
+	if header.Name == "." || !fs.ValidPath(header.Name) {
 		return nil
 	}
 	if _, err := safeFilepathJoin("", header.Name); err != nil {
