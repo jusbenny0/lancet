@@ -314,6 +314,23 @@ func TestZipKeepsEmptyFoldersAndFileModes(t *testing.T) {
 	}
 }
 
+func TestZipAppendEntryWithTrailingSlash(t *testing.T) {
+	assert := internal.NewAssert(t, "TestZipAppendEntryWithTrailingSlash")
+
+	dir := filepath.Join(t.TempDir(), "app")
+	assert.IsNil(os.MkdirAll(filepath.Join(dir, "logs"), 0755))
+	assert.IsNil(os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0644))
+
+	zipFile := filepath.Join(t.TempDir(), "app.zip")
+	assert.IsNil(CopyFile("./testdata/file.go.zip", zipFile))
+	assert.IsNil(ZipAppendEntry(dir+"/", zipFile))
+
+	unZipPath := t.TempDir()
+	assert.IsNil(UnZip(zipFile, unZipPath))
+	assert.Equal(true, IsExist(filepath.Join(unZipPath, "a.txt")))
+	assert.Equal(true, IsDir(filepath.Join(unZipPath, "logs")))
+}
+
 func TestZipAppendEntry(t *testing.T) {
 	assert := internal.NewAssert(t, "TestZipAppendEntry")
 
