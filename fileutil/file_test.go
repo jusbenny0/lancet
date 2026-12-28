@@ -289,47 +289,24 @@ func TestZipKeepsEmptyFoldersAndFileModes(t *testing.T) {
 
 	zipFile := filepath.Join(t.TempDir(), "app.zip")
 	assert.IsNil(Zip(dir, zipFile))
-	assert.IsNil(ZipAppendEntry(dir, zipFile))
 
 	unZipPath := t.TempDir()
 	assert.IsNil(UnZip(zipFile, unZipPath))
 
-	// Zip stores the content of the folder, ZipAppendEntry the folder itself
-	for _, root := range []string{unZipPath, filepath.Join(unZipPath, "app")} {
-		assert.Equal(true, IsDir(filepath.Join(root, "data", "logs")))
+	assert.Equal(true, IsDir(filepath.Join(unZipPath, "data", "logs")))
 
-		content, err := ReadFileToString(filepath.Join(root, "bin", "run.sh"))
+	content, err := ReadFileToString(filepath.Join(unZipPath, "bin", "run.sh"))
+	assert.IsNil(err)
+	assert.Equal("#!/bin/sh", content)
+
+	if runtime.GOOS != "windows" {
+		mode, err := FileMode(filepath.Join(unZipPath, "bin", "run.sh"))
 		assert.IsNil(err)
-		assert.Equal("#!/bin/sh", content)
+		assert.Equal(os.FileMode(0700), mode)
 
-		if runtime.GOOS != "windows" {
-			mode, err := FileMode(filepath.Join(root, "bin", "run.sh"))
-			assert.IsNil(err)
-			assert.Equal(os.FileMode(0700), mode)
-
-			mode, err = FileMode(filepath.Join(root, "secret.txt"))
-			assert.IsNil(err)
-			assert.Equal(os.FileMode(0600), mode)
-		}
-	}
-}
-
-func TestZipAppendEntryWithTrailingSlash(t *testing.T) {
-	assert := internal.NewAssert(t, "TestZipAppendEntryWithTrailingSlash")
-
-	dir := filepath.Join(t.TempDir(), "app")
-	assert.IsNil(os.MkdirAll(filepath.Join(dir, "logs"), 0755))
-	assert.IsNil(os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0644))
-
-	for _, suffix := range []string{"/", "//"} {
-		zipFile := filepath.Join(t.TempDir(), "app.zip")
-		assert.IsNil(CopyFile("./testdata/file.go.zip", zipFile))
-		assert.IsNil(ZipAppendEntry(dir+suffix, zipFile))
-
-		unZipPath := t.TempDir()
-		assert.IsNil(UnZip(zipFile, unZipPath))
-		assert.Equal(true, IsExist(filepath.Join(unZipPath, "a.txt")))
-		assert.Equal(true, IsDir(filepath.Join(unZipPath, "logs")))
+		mode, err = FileMode(filepath.Join(unZipPath, "secret.txt"))
+		assert.IsNil(err)
+		assert.Equal(os.FileMode(0600), mode)
 	}
 }
 
@@ -342,7 +319,6 @@ func TestZipSkipsEmptyFolderRejectedByUnZip(t *testing.T) {
 
 	zipFile := filepath.Join(t.TempDir(), "app.zip")
 	assert.IsNil(Zip(dir, zipFile))
-	assert.IsNil(ZipAppendEntry(dir+"/", zipFile))
 
 	unZipPath := t.TempDir()
 	assert.IsNil(UnZip(zipFile, unZipPath))

@@ -407,12 +407,10 @@ func addFileToArchive1(fpath string, archive *zip.Writer) error {
 			return err
 		}
 
-		header.Name = strings.TrimPrefix(filepath.ToSlash(path), filepath.ToSlash(filepath.Dir(fpath))+"/")
+		header.Name = strings.TrimPrefix(path, filepath.Dir(fpath)+"/")
 
 		if info.IsDir() {
-			if err := addFolderEntry(archive, header); err != nil {
-				return err
-			}
+			header.Name += "/"
 		} else {
 			header.Method = zip.Deflate
 			writer, err := archive.CreateHeader(header)
@@ -430,21 +428,6 @@ func addFileToArchive1(fpath string, archive *zip.Writer) error {
 		}
 		return nil
 	})
-	return err
-}
-
-// addFolderEntry writes an entry for the folder, unless it has no name of its own
-// (path like "app/" or ".") or UnZip would reject the name.
-func addFolderEntry(w *zip.Writer, header *zip.FileHeader) error {
-	if header.Name == "." || !fs.ValidPath(header.Name) {
-		return nil
-	}
-	if _, err := safeFilepathJoin("", header.Name); err != nil {
-		return nil
-	}
-
-	header.Name += "/"
-	_, err := w.CreateHeader(header)
 	return err
 }
 
@@ -485,8 +468,12 @@ func addFileToArchive2(w *zip.Writer, basePath, baseInZip string) error {
 				return err
 			}
 		} else if file.IsDir() {
-			if err := addFolderEntry(w, header); err != nil {
-				return err
+			// UnZip rejects names starting with ".."
+			if _, err := safeFilepathJoin("", header.Name); err == nil {
+				header.Name += "/"
+				if _, err := w.CreateHeader(header); err != nil {
+					return err
+				}
 			}
 			newBase := basePath + file.Name() + "/"
 			if err := addFileToArchive2(w, newBase, baseInZip+file.Name()+"/"); err != nil {
